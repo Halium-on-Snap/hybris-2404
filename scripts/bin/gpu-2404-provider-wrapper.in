@@ -84,6 +84,10 @@ if [ -d "/var/lib/snapd/lib/gl/gbm" ]; then
   GBM_BACKENDS_PATH=/var/lib/snapd/lib/gl/gbm
 fi
 
+# Set glibc-side TLS size tunable for some halium-16 devices
+# like the Google Pixel 9a
+GLIBC_TUNABLES=glibc.rtld.optional_static_tls=4096
+
 export LD_LIBRARY_PATH
 export LIBGL_DRIVERS_PATH
 if [ "${__NV_PRIME_RENDER_OFFLOAD:-}" != 1 ]; then
@@ -105,5 +109,6 @@ export LD_PRELOAD
 export LIBGL_FB
 export LIBGL_SILENTSTUB
 export LIBGL_NOBANNER
+export GLIBC_TUNABLES
 
 exec "$@"
