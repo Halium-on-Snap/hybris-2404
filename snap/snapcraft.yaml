@@ -189,8 +189,8 @@ parts:
       - libxrandr-dev
       - libvulkan-dev
     build-environment:
-      - CFLAGS: -Wno-pointer-to-int-cast
-      - CXXFLAGS: -Wno-pointer-to-int-cast
+      - CFLAGS: -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
+      - CXXFLAGS: -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
     override-build: |
       ARCH=arm64
       [ "$CRAFT_ARCH_BUILD_FOR" == "armhf" ] && ARCH=arm
@@ -204,9 +204,8 @@ parts:
           --enable-mali-quirks --enable-experimental --enable-debug --enable-trace \
           --with-default-hybris-ld-library-path=$HYBRISLDPATH --with-default-egl-platform=wayland \
           --enable-vulkan-x11-stubs --enable-x11
-      env \
-          CFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
-          CXXFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
+      CFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
+      CXXFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
           make -j$(nproc --all)
       DESTDIR=$CRAFT_PART_INSTALL make install
     override-prime: |
