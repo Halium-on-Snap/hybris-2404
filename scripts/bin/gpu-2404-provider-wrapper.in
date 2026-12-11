@@ -75,7 +75,6 @@ if [ -d /android ]; then
   LD_LIBRARY_PATH="$SELF/lib/gl4es:${LD_LIBRARY_PATH}"
 
   # Make the GL4ES defaults opt-ins
-  [ -z "$LIBGL_FB" ] && LIBGL_FB=3
   [ -z "$LIBGL_SILENTSTUB" ] && LIBGL_SILENTSTUB=1
   [ -z "$LIBGL_NOBANNER" ] && LIBGL_NOBANNER=1
 fi
