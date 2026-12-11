@@ -55,7 +55,6 @@ parts:
       - libegl1
       - libgles2
       - libgbm1
-      - libvulkan1-hybris # sprinkled across the yaml where libvulkan1 gets staged
     prime:
       - usr/lib
       - usr/share/doc/*/copyright
@@ -85,7 +84,6 @@ parts:
       - libva-drm2
       - libva-x11-2
       - libva-wayland2
-      - libvulkan1-hybris
     prime:
       - usr/lib
       - usr/share/doc/*/copyright
@@ -99,7 +97,6 @@ parts:
       - vdpau-driver-all
       - libvdpau-va-gl1
       - libglx-mesa0
-      - libvulkan1-hybris
     organize:
       # Expected at /drirc.d by the `gpu-2404` interface
       usr/share/drirc.d: drirc.d
@@ -130,7 +127,6 @@ parts:
       - libxdamage1
       - libxdmcp6
       - libxshmfence1
-      - libvulkan1-hybris
     organize:
       # Expected at /X11/XErrorDB by the `gpu-2404` interface
       usr/share/X11/XErrorDB: X11/XErrorDB
@@ -161,26 +157,70 @@ parts:
     after:
       - hybris
     plugin: cmake
-    source: https://github.com/ptitSeb/gl4es.git
-    source-branch: master
+    source: ./gl4es
+    #source-branch: master
     cmake-parameters:
       - -DCMAKE_INSTALL_PREFIX=/
       - -DHYBRIS=ON
     build-packages:
       - libx11-dev
 
+  android-headers:
+    plugin: autotools
+    source: ./android-headers
+    override-build: |
+      export PREFIX=$CRAFT_PART_INSTALL/usr
+      make
+      make install
+
   hybris:
-    after:
-      - dri
-      - wayland
-    plugin: nil
-    stage-packages:
-      - libhybris-common1
-      - libhybris
-      - libhybris-test
-      - libhybris-utils
-    override-stage: |
+    # This provides the essential APIs
+    #   o libGL.so.0
+    #   o libEGL.so.1
+    after: [ android-headers ]
+    plugin: autotools
+    source: ./libhybris
+    build-packages:
+      - build-essential
+      - pkg-config
+      - libwayland-dev
+      - libwayland-egl-backend-dev
+      - libglvnd-dev
+      - libxrandr-dev
+      - libvulkan-dev
+    build-environment:
+      - CFLAGS: -Wno-pointer-to-int-cast
+      - CXXFLAGS: -Wno-pointer-to-int-cast
+    override-build: |
+      ARCH=arm64
+      [ "$CRAFT_ARCH_BUILD_FOR" == "armhf" ] && ARCH=arm
+      HYBRISLDPATH="/system/lib64:/vendor/lib64:/odm/lib64"
+      [ "$CRAFT_ARCH_BUILD_FOR" == "armhf" ] && HYBRISLDPATH="/system/lib:/vendor/lib:/odm/lib"
+      cd $CRAFT_PART_SRC_WORK/hybris
+      export PKG_CONFIG_PATH=$CRAFT_STAGE/usr/lib/pkgconfig
+      ./autogen.sh
+      ./configure --prefix=/usr --enable-arch=$ARCH --enable-wayland --enable-glvnd \
+          --with-android-headers=$CRAFT_STAGE/usr/include/android \
+          --enable-mali-quirks --enable-experimental --enable-debug --enable-trace \
+          --with-default-hybris-ld-library-path=$HYBRISLDPATH --with-default-egl-platform=wayland \
+          --enable-vulkan-x11-stubs --enable-x11
+      env \
+          CFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
+          CXXFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
+          make -j$(nproc --all)
+      DESTDIR=$CRAFT_PART_INSTALL make install
+    override-prime: |
       craftctl default
+
+      # Move libhybris where it belongs
+      rm -f ${CRAFT_PRIME}/usr/lib/*.la
+      cp -a ${CRAFT_PRIME}/usr/lib/*.so* ${CRAFT_PRIME}/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/ || true
+      rm -rf ${CRAFT_PRIME}/usr/lib/*.so*
+      cp -a ${CRAFT_PRIME}/usr/lib/libhybris ${CRAFT_PRIME}/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libhybris || true
+      rm -rf ${CRAFT_PRIME}/usr/lib/libhybris
+      rm -rf ${CRAFT_PRIME}/usr/lib/pkgconfig
+    # prime:
+    #   - usr/lib
 
   # Work around https://bugs.launchpad.net/snapcraft/+bug/2076115
   cleanup:
