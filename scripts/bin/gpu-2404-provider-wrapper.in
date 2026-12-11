@@ -86,7 +86,7 @@ fi
 
 # Set glibc-side TLS size tunable for some halium-16 devices
 # like the Google Pixel 9a
-GLIBC_TUNABLES=glibc.rtld.optional_static_tls=4096
+GLIBC_TUNABLES=glibc.rtld.optional_static_tls=8192
 
 export LD_LIBRARY_PATH
 export LIBGL_DRIVERS_PATH
