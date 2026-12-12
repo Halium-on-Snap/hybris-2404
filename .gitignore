@@ -1,1 +1,4 @@
 *.snap
+parts/
+stage/
+prime/

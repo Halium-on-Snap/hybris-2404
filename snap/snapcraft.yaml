@@ -18,18 +18,17 @@ description: |
 website: https://github.com/Halium-on-Snap/hybris-2404
 contact: https://github.com/Halium-on-Snap/hybris-2404/issues
 source-code: https://github.com/Halium-on-Snap/hybris-2404
-
 compression: lzo
 version: "latest"
-
 grade: stable
 confinement: strict
 
-platforms:
-  arm64:
-  armhf:
-
 package-repositories:
+  - type: apt
+    url: http://repo.ubports.com/
+    key-id: B551C909D750AA744948E9ED4BD4B4D6DBB583F1
+    components: [ main ]
+    suites: [ 24.04-2.x ]
   - type: apt
     url: http://archive.ubuntu.com/ubuntu
     suites: [noble]
@@ -37,6 +36,10 @@ package-repositories:
     architectures: [i386]
     key-id: F6ECB3762474EDA9D21B7022871920D1991BC93C
     key-server: keyserver.ubuntu.com
+
+platforms:
+  arm64:
+  armhf:
 
 parts:
   apis:
@@ -103,10 +106,13 @@ parts:
       - drirc.d
     override-stage: |
       craftctl default
+      rm -f $CRAFT_STAGE/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libvulkan.so.*
 
   x11:
     # X11 support (not much cost to having this)
-    #   o libGLX.so.0
+    #   o libGLX.so.0 # EDIT: Not anymore, see GL4ES implementation of it's own
+    #                         GLX functions, and no libGLX.so.0 gets mapped into
+    #                         the process.
     plugin: nil
     stage-packages:
       - libglx0
@@ -142,19 +148,25 @@ parts:
       - usr/share/doc/*/copyright
 
   tls-padding:
-    plugin: make
-    source: https://gitlab.com/ubports/development/core/hybris-support/tls-padding.git
-    source-branch: main
-    override-build: |
-      export PREFIX=$CRAFT_PART_INSTALL/usr
-      make
-      mkdir -p $PREFIX/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR
-      cp libtls-padding.so $PREFIX/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/
+    plugin: nil
+    stage-packages:
+      - libtls-padding0
+
+  gl4es:
+    # libGL.so.1 with libhybris
+    after:
+      - hybris
+    plugin: cmake
+    source: gl4es
+    cmake-parameters:
+      - -DCMAKE_INSTALL_PREFIX=/
+      - -DHYBRIS=ON
+    build-packages:
+      - libx11-dev
 
   android-headers:
     plugin: autotools
-    source: https://github.com/Halium/android-headers.git
-    source-branch: halium-11.0
+    source: ./android-headers
     override-build: |
       export PREFIX=$CRAFT_PART_INSTALL/usr
       make
@@ -166,38 +178,45 @@ parts:
     #   o libEGL.so.1
     after: [ android-headers ]
     plugin: autotools
-    source: https://github.com/fredldotme/libhybris.git
-    source-branch: vulkan-idload-to-wrappers
+    source: libhybris/hybris
     build-packages:
+      - build-essential
       - pkg-config
       - libwayland-dev
       - libwayland-egl-backend-dev
       - libglvnd-dev
-      - libvulkan-dev
-      - libx11-dev
-      - libxcb1-dev
       - libxrandr-dev
+      - libvulkan-dev
+      - libxcb1-dev
+      - libxcb-present-dev
+      - x11proto-xext-dev
+      - libx11-xcb-dev
+      - libwayland-bin
     build-environment:
-      - CFLAGS: -Wno-pointer-to-int-cast
-      - CXXFLAGS: -Wno-pointer-to-int-cast
+      - CFLAGS: -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
+      - CXXFLAGS: -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
+    autotools-configure-parameters:
+      - --prefix=/usr
+      - --enable-arch=$CRAFT_ARCH_BUILD_FOR
+      - --enable-wayland
+      - --enable-glvnd
+      - --with-android-headers=$CRAFT_STAGE/usr/include/android
+      - --enable-mali-quirks
+      - --enable-experimental
+      - --enable-vulkan-x11-stubs
+      - --enable-x11
     override-build: |
-      ARCH=arm64
-      [ "$CRAFT_ARCH_BUILD_FOR" == "armhf" ] && ARCH=arm
-      HYBRISLDPATH="/system/lib64:/system/lib64/hw:/vendor/lib64:/vendor/lib64/hw:/odm/lib64:/odm/lib64/hw"
-      [ "$CRAFT_ARCH_BUILD_FOR" == "armhf" ] && HYBRISLDPATH="/system/lib:/system/lib/hw:/vendor/lib:/vendor/lib/hw:/odm/lib:/odm/lib/hw"
-      cd $CRAFT_PART_SRC_WORK/hybris
-      export PKG_CONFIG_PATH=$CRAFT_STAGE/usr/lib/pkgconfig
-      ./autogen.sh
-      ./configure --prefix=/usr --enable-arch=$ARCH --enable-wayland --enable-glvnd \
-          --with-android-headers=$CRAFT_STAGE/usr/include/android \
-          --enable-mali-quirks --enable-experimental --enable-debug --enable-trace \
-          --enable-vulkan-x11-stubs \
-          --with-default-hybris-ld-library-path=$HYBRISLDPATH \
-          --with-default-egl-platform=wayland
-      CFLAGS=-Wno-pointer-to-int-cast CXXFLAGS=-Wno-pointer-to-int-cast make -j$(nproc --all)
-      DESTDIR=$CRAFT_PART_INSTALL make install
+      craftctl default
     override-prime: |
       craftctl default
+
+      # Move libhybris where it belongs
+      rm -f ${CRAFT_PRIME}/usr/lib/*.la
+      cp -a ${CRAFT_PRIME}/usr/lib/*.so* ${CRAFT_PRIME}/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/ || true
+      rm -rf ${CRAFT_PRIME}/usr/lib/*.so*
+      cp -a ${CRAFT_PRIME}/usr/lib/libhybris ${CRAFT_PRIME}/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libhybris || true
+      rm -rf ${CRAFT_PRIME}/usr/lib/libhybris
+      rm -rf ${CRAFT_PRIME}/usr/lib/pkgconfig
     # prime:
     #   - usr/lib
 
@@ -211,7 +230,7 @@ parts:
     - x11
     - wayland
     - tls-padding
-    - android-headers
+    - gl4es
     - hybris
     plugin: nil
     build-snaps:
@@ -221,11 +240,6 @@ parts:
       cd /snap/core24/current
       find . -type f,l -exec rm -f ${CRAFT_PRIME}/{} \;
       find ${CRAFT_PRIME} -empty -type d -delete
-      # Move libhybris where it belongs
-      rm ${CRAFT_PRIME}/usr/lib/*.la
-      mv ${CRAFT_PRIME}/usr/lib/*.so* ${CRAFT_PRIME}/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/
-      mv ${CRAFT_PRIME}/usr/lib/libhybris ${CRAFT_PRIME}/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/
-      rm -rf ${CRAFT_PRIME}/usr/lib/pkgconfig
 
   file-list:
     after: [cleanup]
