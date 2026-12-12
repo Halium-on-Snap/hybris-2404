@@ -157,8 +157,7 @@ parts:
     after:
       - hybris
     plugin: cmake
-    source: ./gl4es
-    #source-branch: master
+    source: gl4es
     cmake-parameters:
       - -DCMAKE_INSTALL_PREFIX=/
       - -DHYBRIS=ON
@@ -179,7 +178,7 @@ parts:
     #   o libEGL.so.1
     after: [ android-headers ]
     plugin: autotools
-    source: ./libhybris
+    source: libhybris/hybris
     build-packages:
       - build-essential
       - pkg-config
@@ -188,26 +187,26 @@ parts:
       - libglvnd-dev
       - libxrandr-dev
       - libvulkan-dev
+      - libxcb1-dev
+      - libxcb-present-dev
+      - x11proto-xext-dev
+      - libx11-xcb-dev
+      - libwayland-bin
     build-environment:
       - CFLAGS: -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
       - CXXFLAGS: -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
+    autotools-configure-parameters:
+      - --prefix=/usr
+      - --enable-arch=$CRAFT_ARCH_BUILD_FOR
+      - --enable-wayland
+      - --enable-glvnd
+      - --with-android-headers=$CRAFT_STAGE/usr/include/android
+      - --enable-mali-quirks
+      - --enable-experimental
+      - --enable-vulkan-x11-stubs
+      - --enable-x11
     override-build: |
-      ARCH=arm64
-      [ "$CRAFT_ARCH_BUILD_FOR" == "armhf" ] && ARCH=arm
-      HYBRISLDPATH="/system/lib64:/vendor/lib64:/odm/lib64"
-      [ "$CRAFT_ARCH_BUILD_FOR" == "armhf" ] && HYBRISLDPATH="/system/lib:/vendor/lib:/odm/lib"
-      cd $CRAFT_PART_SRC_WORK/hybris
-      export PKG_CONFIG_PATH=$CRAFT_STAGE/usr/lib/pkgconfig
-      ./autogen.sh
-      ./configure --prefix=/usr --enable-arch=$ARCH --enable-wayland --enable-glvnd \
-          --with-android-headers=$CRAFT_STAGE/usr/include/android \
-          --enable-mali-quirks --enable-experimental --enable-debug --enable-trace \
-          --with-default-hybris-ld-library-path=$HYBRISLDPATH --with-default-egl-platform=wayland \
-          --enable-vulkan-x11-stubs --enable-x11
-      CFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
-      CXXFLAGS="-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast" \
-          make -j$(nproc --all)
-      DESTDIR=$CRAFT_PART_INSTALL make install
+      craftctl default
     override-prime: |
       craftctl default
 
